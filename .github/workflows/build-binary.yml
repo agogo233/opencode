@@ -1,0 +1,60 @@
+name: build-binary
+run-name: "build binary ${{ github.ref_name }}"
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Delete old workflow runs
+        uses: Mattraks/delete-workflow-runs@v2
+        with:
+          token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          retain_days: 7
+          keep_minimum_runs: 3
+
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - uses: ./.github/actions/setup-bun
+
+      - name: Build CLI (linux x64, headless)
+        working-directory: packages/cli
+        run: bun run script/build.ts --skip-web-ui
+        env:
+          OPENCODE_TARGET: opencode-linux-x64
+
+      - name: Smoke test
+        working-directory: packages/cli/dist/cli-linux-x64/bin
+        run: ./opencode --version
+
+      - name: Package tarball
+        run: |
+          set -euo pipefail
+          cd packages/cli/dist/cli-linux-x64/bin
+          tar -czf "$RUNNER_TEMP/opencode-linux-x64.tar.gz" opencode
+          ls -lh "$RUNNER_TEMP/opencode-linux-x64.tar.gz"
+
+      - name: Publish to latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset="$RUNNER_TEMP/opencode-linux-x64.tar.gz"
+          if gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload latest "$asset" --clobber --repo "${{ github.repository }}"
+          else
+            gh release create latest "$asset" --title "latest" --repo "${{ github.repository }}"
+          fi
