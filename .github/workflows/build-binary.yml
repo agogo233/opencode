@@ -34,7 +34,7 @@ jobs:
         working-directory: packages/cli
         run: bun run script/build.ts --skip-web-ui
         env:
-          OPENCODE_TARGET: opencode-linux-x64
+          OPENCODE_TARGET: linux-x64
 
       - name: Smoke test
         working-directory: packages/cli/dist/cli-linux-x64/bin
